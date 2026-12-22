@@ -24,7 +24,13 @@ out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 cat > /dev/null
 echo '{"type":"thread.started","thread_id":"t-1"}'
 echo '{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":10,"reasoning_output_tokens":0}}'
-printf 'Status: OK\nFiles: a.txt\n' > "$out"
+if [ "${STUB_CODEX_BIG:-0}" = 1 ]; then
+  python3 -c 'import json; print(json.dumps({"type":"item.completed","item":{"type":"agent_message","text":"Status: OK\n"+"hallazgo largo\n"*400}}))'
+  echo '{"type":"item.completed","item":{"type":"agent_message","text":"Informe arriba."}}'
+  printf 'Informe arriba.\n' > "$out"
+else
+  printf 'Status: OK\nFiles: a.txt\n' > "$out"
+fi
 EOF
 cat > "$TMP/bin/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -136,5 +142,15 @@ rm -f "$RELEVO_RUNS"/.cooldown-*
 STUB_CLAUDE=api "$SCRIPT" run -n nueve -C "$TMP/work" -k back -l normal -E claude "do it" > /dev/null
 check "a plain API error is a failure, not a quota" "$("$SCRIPT" status | grep '^claude' | cut -d: -f2 | cut -c2-10)" "available"
 check "the failed run exits non-zero" "$(cat "$(ls -1d "$RELEVO_RUNS"/*-nueve)/exit")" "1"
+
+# Read-only tasks: the report is the deliverable (rule in the prompt) and a long earlier report is not lost
+STUB_CODEX_BIG=1 "$SCRIPT" run -n doce -C "$TMP/work" -k read -l facil -E codex --ro "audit" > /dev/null
+run=$(ls -1d "$RELEVO_RUNS"/*-doce)
+check "read-only prompt says the report is the deliverable" "$(grep -c 'report IS the deliverable' "$run/prompt.md")" "1"
+check "a long earlier report replaces the closing phrase" "$(grep -c 'hallazgo largo' "$run/last.md" | awk '{print ($1>=400)}')" "1"
+STUB_CODEX_BIG=1 "$SCRIPT" run -n trece -C "$TMP/work" -k back -l normal -E codex "do it" > /dev/null
+run=$(ls -1d "$RELEVO_RUNS"/*-trece)
+check "normal prompt keeps the 15-line report" "$(grep -c 'IS the deliverable' "$run/prompt.md")" "0"
+check "a normal run keeps only the last message" "$(grep -c 'hallazgo largo' "$run/last.md")" "0"
 
 [ "$fails" -eq 0 ] && echo "all relevo.sh tests passed" || { echo "$fails failed"; exit 1; }
