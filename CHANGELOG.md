@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- Nuevo motor `-E claude` (suscripción, sandbox, Sonnet por defecto) que no entra en la tabla de relevo.
+- Codex corre con `approval_policy="never"` y un rechazo de aprobación ya no cuenta como falta de cuota.
+- La tabla usa `gemini-4-hydrogen-*`.
+
 ## 0.2.0 · 2026-10-17
 
 - Nueva opción `otlpEndpoint`. Al terminar cada encargo, el mod envía por OTLP sus métricas (`relevo.runs`, `relevo.run.duration`, `relevo.tokens`, `relevo.claude_equivalent`, `relevo.quota_hits`) y un evento.

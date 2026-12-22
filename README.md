@@ -82,6 +82,10 @@ Esta es la tabla que trae el mod. En cada combinación de tipo y nivel, primero 
 
 Opus y Sonnet aparecen en la columna de agy porque Antigravity también ofrece modelos de Claude y los cobra con la cuota de Google. Así lo difícil lo sigue haciendo un modelo de Claude sin gastar tu plan.
 
+## Claude como motor
+
+`-E claude` ejecuta la tarea con `claude -p` (modelo por defecto `claude-sonnet-5-6`, o `RELEVO_CLAUDE_MODEL`). **No está en la tabla**: nunca se elige solo, porque gasta tu cuota de Claude. Corre con el sandbox de Claude Code (`failIfUnavailable`: hace falta `bubblewrap` y `socat`), con `sudo`, `git push` y `git commit` denegados y sin leer `/etc/ia-worker.env`, `~/.ssh` ni `~/.config/gh`. Usa la sesión de suscripción de ese usuario (`claude` + `/login` una vez); `ANTHROPIC_API_KEY` y `ANTHROPIC_AUTH_TOKEN` se quitan del entorno porque en `-p` ganarían y facturarían API. «You've hit your … limit», «limit reached» y «Please run /login» cuentan como cuota/login (cooldown de una hora); un error de API (500, 529) es un fallo normal y no aparta al motor.
+
 ## Ajustes
 
 Para cambiar qué modelo hace cada tarea, copia `bin/models.conf` a `~/.config/ia-relevo/models.conf` y edítalo. Los nombres de modelo dependen de lo que tenga tu cuenta: `agy models` y la caché de modelos de Codex te dicen cuáles hay. Para ver qué saldría con la tabla sin lanzar nada, usa `bin/relevo.sh plan -k front -l dificil`.

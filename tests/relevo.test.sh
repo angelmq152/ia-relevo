@@ -26,6 +26,18 @@ echo '{"type":"thread.started","thread_id":"t-1"}'
 echo '{"type":"turn.completed","usage":{"input_tokens":1000,"cached_input_tokens":800,"output_tokens":10,"reasoning_output_tokens":0}}'
 printf 'Status: OK\nFiles: a.txt\n' > "$out"
 EOF
+cat > "$TMP/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" > "$RELEVO_RUNS/.claude-args"
+echo "key=${ANTHROPIC_API_KEY:-none}" >> "$RELEVO_RUNS/.claude-args"
+cat > /dev/null
+case "${STUB_CLAUDE:-ok}" in
+  quota) echo '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'ve hit your session limit · resets 5pm","session_id":"s-1"}'; exit 1 ;;
+  login) echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","session_id":"s-1"}'; exit 1 ;;
+  api) echo '{"type":"result","subtype":"success","is_error":true,"result":"API Error: 500 Internal server error","session_id":"s-1"}'; exit 1 ;;
+esac
+echo '{"type":"result","subtype":"success","is_error":false,"result":"Status: OK\nFiles: a.txt","session_id":"s-9","usage":{"input_tokens":5,"output_tokens":2}}'
+EOF
 cat > "$TMP/bin/agy" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" > "$RELEVO_RUNS/.agy-args"
@@ -35,8 +47,8 @@ if [ "${STUB_AGY_DENIED:-0}" = 1 ]; then
 fi
 echo '{"conversation_id":"c-1","status":"SUCCESS","response":"Status: OK","usage":{"input_tokens":100,"output_tokens":5,"thinking_tokens":1,"cache_read_tokens":50}}'
 EOF
-chmod +x "$TMP/bin/codex" "$TMP/bin/agy"
-export RELEVO_CODEX_BIN="$TMP/bin/codex" RELEVO_AGY_BIN="$TMP/bin/agy"
+chmod +x "$TMP/bin/codex" "$TMP/bin/agy" "$TMP/bin/claude"
+export RELEVO_CODEX_BIN="$TMP/bin/codex" RELEVO_AGY_BIN="$TMP/bin/agy" RELEVO_CLAUDE_BIN="$TMP/bin/claude"
 
 check "plan back/dificil prefers Opus on agy" "$("$SCRIPT" plan -k back -l dificil | head -1)" "agy claude-opus-5-5-high -"
 check "plan back/normal prefers Codex" "$("$SCRIPT" plan -k back -l normal | head -1)" "codex gpt-reserve high"
@@ -82,5 +94,29 @@ run=$(ls -1d "$RELEVO_RUNS"/*-cinco)
 check "approval rejection stays on codex" "$(grep '^engine=' "$run/meta" | tail -1)" "engine=codex"
 check "approval rejection sets no cooldown" "$(ls "$RELEVO_RUNS"/.cooldown-codex 2>/dev/null | wc -l | tr -d ' ')" "0"
 check "no model in the table is a retired gemini-3.8" "$(grep -c "gemini-3.8" "$HERE/../bin/models.conf")" "0"
+
+# Claude como motor: solo con -E claude, Sonnet por defecto, suscripcion (sin API key), cuota != fallo
+check "plan claude default is Sonnet" "$("$SCRIPT" plan -k back -l normal -E claude)" "claude claude-sonnet-5-6 -"
+check "plan claude honours -m" "$("$SCRIPT" plan -k back -l normal -E claude -m claude-opus-5-6)" "claude claude-opus-5-6 -"
+check "the table never picks claude by itself" "$("$SCRIPT" plan -k back -l dificil | grep -c claude\ )" "0"
+rm -f "$RELEVO_RUNS"/.cooldown-*
+ANTHROPIC_API_KEY=sk-x "$SCRIPT" run -n seis -C "$TMP/work" -k back -l normal -E claude "do it" > /dev/null
+run=$(ls -1d "$RELEVO_RUNS"/*-seis)
+check "claude run succeeds" "$(cat "$run/exit")" "0"
+check "claude gets the model" "$(grep -o -- '--model claude-sonnet-5-6' "$RELEVO_RUNS/.claude-args")" "--model claude-sonnet-5-6"
+check "claude runs sandboxed" "$(grep -c 'failIfUnavailable' "$RELEVO_RUNS/.claude-args")" "1"
+check "claude cannot push or sudo" "$(grep -c 'Bash(git push \*)' "$RELEVO_RUNS/.claude-args")" "1"
+check "claude never sees the API key" "$(grep '^key=' "$RELEVO_RUNS/.claude-args")" "key=none"
+check "claude report is the result text" "$(head -1 "$run/last.md")" "Status: OK"
+check "claude session id is kept" "$(grep '^session=' "$run/meta" | tail -1)" "session=s-9"
+STUB_CLAUDE=quota "$SCRIPT" run -n siete -C "$TMP/work" -k back -l normal -E claude "do it" > /dev/null
+check "session limit puts claude on cooldown" "$("$SCRIPT" status | grep '^claude' | cut -d: -f2 | cut -c2-9)" "cooldown"
+rm -f "$RELEVO_RUNS"/.cooldown-*
+STUB_CLAUDE=login "$SCRIPT" run -n ocho -C "$TMP/work" -k back -l normal -E claude "do it" > /dev/null
+check "not logged in is reported (cooldown, report says why)" "$(grep -c 'Please run /login' "$(ls -1d "$RELEVO_RUNS"/*-ocho)/last.md")" "1"
+rm -f "$RELEVO_RUNS"/.cooldown-*
+STUB_CLAUDE=api "$SCRIPT" run -n nueve -C "$TMP/work" -k back -l normal -E claude "do it" > /dev/null
+check "a plain API error is a failure, not a quota" "$("$SCRIPT" status | grep '^claude' | cut -d: -f2 | cut -c2-10)" "available"
+check "the failed run exits non-zero" "$(cat "$(ls -1d "$RELEVO_RUNS"/*-nueve)/exit")" "1"
 
 [ "$fails" -eq 0 ] && echo "all relevo.sh tests passed" || { echo "$fails failed"; exit 1; }
