@@ -186,8 +186,9 @@ EOF
   [ -n "$model" ] && args+=(--model "$model")
   [ -n "$effort" ] && args+=(--effort "$effort")
   case "$sandbox" in
-    read-only) args+=(--sandbox --mode plan) ;;
-    workspace-write) args+=(--sandbox --mode accept-edits) ;;
+    # No --mode plan: en headless nadie aprueba el plan y la tarea acababa "hecha" con solo un plan.
+    # En solo lectura el worker descarta el clon (no hay commit), asi que basta con el sandbox.
+    read-only|workspace-write) args+=(--sandbox --mode accept-edits) ;;
     *) args+=(--mode accept-edits) ;;
   esac
   for d in "${extra[@]}"; do args+=(--add-dir "$d"); done
@@ -204,14 +205,18 @@ try:
 except Exception:
     sys.exit(1)
 text = d.get("response", "").strip()
+status = d.get("status")
 denied = d.get("denied_actions") or []
 if denied:
     text += "\nDenied actions (missing agy allow rule): " + ", ".join(
         a.get("display_name", a.get("action", "?")) for a in denied)
+if status != "SUCCESS":
+    text += "\nagy ended with status %s (waiting for an approval nobody can give?)." % status
 if text:
     open(sys.argv[2], "w").write(text + "\n")
-# A headless agy that hit a denied tool can end "SUCCESS" with no answer at all.
-sys.exit(0 if d.get("status") == "SUCCESS" and d.get("response", "").strip() else 1)
+# Not done if agy ended without an answer, did not finish (WAITING...) or was denied something:
+# a plan or a half-done run must not look like OK.
+sys.exit(0 if status == "SUCCESS" and d.get("response", "").strip() and not denied else 1)
 EOF
   return "$rc"
 }

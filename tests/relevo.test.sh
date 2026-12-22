@@ -45,6 +45,12 @@ if [ "${STUB_AGY_DENIED:-0}" = 1 ]; then
   echo '{"conversation_id":"c-2","status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"RunCommand"}]}'
   exit 0
 fi
+if [ "${STUB_AGY_DENIED:-0}" = 2 ]; then
+  echo '{"conversation_id":"c-3","status":"SUCCESS","response":"Status: OK\nI did most of it","denied_actions":[{"action":"command","display_name":"RunCommand"}]}'; exit 0
+fi
+if [ "${STUB_AGY_WAITING:-0}" = 1 ]; then
+  echo '{"conversation_id":"c-4","status":"WAITING","response":"Plan: 1) ... Approve to continue?"}'; exit 0
+fi
 echo '{"conversation_id":"c-1","status":"SUCCESS","response":"Status: OK","usage":{"input_tokens":100,"output_tokens":5,"thinking_tokens":1,"cache_read_tokens":50}}'
 EOF
 chmod +x "$TMP/bin/codex" "$TMP/bin/agy" "$TMP/bin/claude"
@@ -86,6 +92,15 @@ STUB_AGY_DENIED=1 "$SCRIPT" run -n cuatro -C "$TMP/work" -k read -l facil --ro "
 run=$(ls -1d "$RELEVO_RUNS"/*-cuatro)
 check "empty agy answer is a failure" "$(cat "$run/exit")" "1"
 check "denied actions reach the report" "$(grep -c 'RunCommand' "$run/last.md")" "1"
+
+# agy never plans-and-waits: read-only runs use accept-edits, and a denied action or a non-SUCCESS status is a failure
+check "agy read-only run does not use plan mode" "$(grep -c -- '--mode plan' "$RELEVO_RUNS/.agy-args")" "0"
+STUB_AGY_DENIED=2 "$SCRIPT" run -n diez -C "$TMP/work" -k mech -l facil "do it" > /dev/null
+check "a denied action is not a success even with an answer" "$(cat "$(ls -1d "$RELEVO_RUNS"/*-diez)/exit")" "1"
+STUB_AGY_WAITING=1 "$SCRIPT" run -n once -C "$TMP/work" -k mech -l facil "do it" > /dev/null
+run=$(ls -1d "$RELEVO_RUNS"/*-once)
+check "a plan waiting for approval is not a success" "$(cat "$run/exit")" "1"
+check "the report says agy was waiting" "$(grep -c 'status WAITING' "$run/last.md")" "1"
 
 # An approval rejection is not a quota problem: no cooldown, no relay to agy.
 rm -f "$RELEVO_RUNS"/.cooldown-*
