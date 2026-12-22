@@ -58,7 +58,23 @@ EOF
   [ -n "$2" ] && printf '\nWRITE LOT (the only place you may write):\n  %s\n' "$2"
   [ -n "$3" ] && printf 'READ ONLY:\n  %s\n' "$3"
   [ -n "$2" ] && printf 'If you need to write outside your lot, do NOT: report it as BLOCKED.\n'
-  cat <<'EOF'
+  if [ "$4" = read-only ]; then
+    cat <<'EOF'
+
+FINAL REPORT (your last message). This is a read-only task: the report IS the deliverable.
+Nobody sees your earlier messages, only this one, so make it complete and self-contained:
+all findings, evidence and recommendations, with no length limit. Never refer to a
+previous message ("see above", "as I said"). Start with these lines, then the full report:
+Status: OK | FAILED | BLOCKED
+Files: paths read that matter (nothing is modified)
+Verification: what you checked and how
+Errors: exact message, cause and file (if any)
+Pending: what is left or seen out of scope
+
+TASK
+EOF
+  else
+    cat <<'EOF'
 
 FINAL REPORT (your last message, at most 15 lines, no code repeated):
 Status: OK | FAILED | BLOCKED
@@ -69,6 +85,7 @@ Pending: what is left or seen out of scope
 
 TASK
 EOF
+  fi
 }
 
 meta() { sed -n "s/^$2=//p" "$1/meta" | tail -1; }
@@ -139,8 +156,29 @@ attempt() {
     [ -n "$effort" ] && args+=(-c "model_reasoning_effort=\"$effort\"")
     [ "$how" = resume ] && args+=("$sid")
     args+=(-)
-    (cd "$dir" && with_timeout "$TIMEOUT" "$CODEX_BIN" "${args[@]}" < "$input" >> "$run/events.jsonl" 2>> "$run/stderr.log")
-    return $?
+    local crc=0
+    (cd "$dir" && with_timeout "$TIMEOUT" "$CODEX_BIN" "${args[@]}" < "$input" >> "$run/events.jsonl" 2>> "$run/stderr.log") || crc=$?
+    # Red de seguridad en tareas de lectura (el informe es el resultado): -o solo guarda el ULTIMO mensaje;
+    # si el modelo puso el informe en uno anterior y cerro con una frase, se publica el mensaje mas largo.
+    if [ "$sandbox" = read-only ] && [ -s "$run/last.md" ]; then
+      python3 -I - "$run/events.jsonl" "$run/last.md" <<'PY' || true
+import json, sys
+ev, last = sys.argv[1:3]
+best = ""
+for line in open(ev, errors="replace"):
+    try:
+        o = json.loads(line)
+    except ValueError:
+        continue
+    it = o.get("item") or {}
+    if it.get("type") == "agent_message" and len(it.get("text") or "") > len(best):
+        best = it["text"]
+cur = open(last, errors="replace").read()
+if len(best) > 3000 and len(best) > 2 * len(cur):
+    open(last, "w").write(best.rstrip() + "\n")
+PY
+    fi
+    return $crc
   fi
 
   if [ "$engine" = claude ]; then
@@ -331,7 +369,7 @@ prepare() {
   mkdir -p "$run"
   resolve_plan > "$run/plan"
   [ -s "$run/plan" ] || die "no row in $CONF for kind=$kind level=$level${engine:+ engine=$engine}"
-  { rules "$dir" "$lot" "$ro"; printf '%s\n' "$task"; } > "$run/prompt.md"
+  { rules "$dir" "$lot" "$ro" "$sandbox"; printf '%s\n' "$task"; } > "$run/prompt.md"
   printf 'name=%s\ndir=%s\nsandbox=%s\nnet=%s\nkind=%s\nlevel=%s\nadddirs=%s\nstarted=%s\n' \
     "$name" "$dir" "$sandbox" "$net" "$kind" "$level" "$adddirs" "$(date -Iseconds)" > "$run/meta"
 }
