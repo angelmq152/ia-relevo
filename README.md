@@ -84,7 +84,7 @@ Opus y Sonnet aparecen en la columna de agy porque Antigravity también ofrece m
 
 ## Claude como motor
 
-`-E claude` ejecuta la tarea con `claude -p` (modelo por defecto `claude-sonnet-5-6`, o `RELEVO_CLAUDE_MODEL`). **No está en la tabla**: nunca se elige solo, porque gasta tu cuota de Claude. Corre con el sandbox de Claude Code (`failIfUnavailable`: hace falta `bubblewrap` y `socat`), con `sudo`, `git push` y `git commit` denegados y sin leer `/etc/ia-worker.env`, `~/.ssh` ni `~/.config/gh`. Usa la sesión de suscripción de ese usuario (`claude` + `/login` una vez); `ANTHROPIC_API_KEY` y `ANTHROPIC_AUTH_TOKEN` se quitan del entorno porque en `-p` ganarían y facturarían API. «You've hit your … limit», «limit reached» y «Please run /login» cuentan como cuota/login (cooldown de una hora); un error de API (500, 529) es un fallo normal y no aparta al motor.
+`-E claude` ejecuta la tarea con `claude -p` (modelo por defecto `claude-sonnet-5-6`, o `RELEVO_CLAUDE_MODEL`). **No está en la tabla**: nunca se elige solo, porque gasta tu cuota de Claude. Sin sandbox propio (bwrap no arranca bajo systemd en la VPS y no se quiere recortar al agente): se bloquea lo peligroso en vez de listar lo permitido, es decir `sudo`, `git push` y `git commit` denegados y sin leer `/etc/ia-worker.env`, `~/.ssh` ni `~/.config/gh`. Usa la sesión de suscripción de ese usuario (`claude` + `/login` una vez); `ANTHROPIC_API_KEY` y `ANTHROPIC_AUTH_TOKEN` se quitan del entorno porque en `-p` ganarían y facturarían API. «You've hit your … limit», «limit reached» y «Please run /login» cuentan como cuota/login (cooldown de una hora); un error de API (500, 529) es un fallo normal y no aparta al motor.
 
 ## Ajustes
 

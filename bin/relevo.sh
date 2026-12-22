@@ -145,16 +145,14 @@ attempt() {
 
   if [ "$engine" = claude ]; then
     # Cuenta de suscripcion (login de iaworker), nunca API: una ANTHROPIC_API_KEY ganaria en -p y facturaria.
-    # Prompt por stdin. Sandbox de Claude Code para escribir solo en el directorio de trabajo; se bloquea lo
-    # peligroso en vez de listar lo permitido. failIfUnavailable: sin bwrap/socat falla claro, no sin aislar.
+    # Prompt por stdin. Sin sandbox propio (en la VPS bwrap no arranca bajo systemd y no se quiere recortar al
+    # agente): se bloquea lo peligroso en vez de listar lo permitido, como con agy. $net no hace falta.
     local -a args=(-p --output-format json)
     [ -n "$model" ] && args+=(--model "$model")
-    local sb='{"sandbox":{"enabled":true,"failIfUnavailable":true}}'
-    [ "$net" = 1 ] && sb='{"sandbox":{"enabled":true,"failIfUnavailable":true,"network":{"allowedDomains":["*"]}}}'
     case "$sandbox" in
       # Sin --permission-mode plan: en headless nadie aprueba el plan y la tarea acabaria "hecha" con solo un plan.
-      # En solo lectura el worker descarta el clon (no hay commit), asi que basta con el sandbox.
-      read-only|workspace-write) args+=(--permission-mode acceptEdits --allowedTools Bash --settings "$sb") ;;
+      # En solo lectura el worker descarta el clon (no hay commit), asi que basta con no commitear.
+      read-only|workspace-write) args+=(--permission-mode acceptEdits --allowedTools Bash) ;;
       *) args+=(--permission-mode bypassPermissions) ;;
     esac
     for d in "${extra[@]}"; do args+=(--add-dir "$d"); done

@@ -119,7 +119,8 @@ ANTHROPIC_API_KEY=sk-x "$SCRIPT" run -n seis -C "$TMP/work" -k back -l normal -E
 run=$(ls -1d "$RELEVO_RUNS"/*-seis)
 check "claude run succeeds" "$(cat "$run/exit")" "0"
 check "claude gets the model" "$(grep -o -- '--model claude-sonnet-5-6' "$RELEVO_RUNS/.claude-args")" "--model claude-sonnet-5-6"
-check "claude runs sandboxed" "$(grep -c 'failIfUnavailable' "$RELEVO_RUNS/.claude-args")" "1"
+check "claude has no sandbox of its own" "$(grep -c 'sandbox' "$RELEVO_RUNS/.claude-args")" "0"
+check "claude may run shell commands" "$(grep -c -- '--allowedTools Bash' "$RELEVO_RUNS/.claude-args")" "1"
 check "claude cannot push or sudo" "$(grep -c 'Bash(git push \*)' "$RELEVO_RUNS/.claude-args")" "1"
 check "claude never sees the API key" "$(grep '^key=' "$RELEVO_RUNS/.claude-args")" "key=none"
 check "claude report is the result text" "$(head -1 "$run/last.md")" "Status: OK"
