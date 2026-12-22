@@ -40,7 +40,7 @@ export RELEVO_CODEX_BIN="$TMP/bin/codex" RELEVO_AGY_BIN="$TMP/bin/agy"
 
 check "plan back/dificil prefers Opus on agy" "$("$SCRIPT" plan -k back -l dificil | head -1)" "agy claude-opus-5-5-high -"
 check "plan back/normal prefers Codex" "$("$SCRIPT" plan -k back -l normal | head -1)" "codex gpt-reserve high"
-check "plan mech ignores level" "$("$SCRIPT" plan -k mech -l dificil | head -1)" "agy gemini-3.8-flash-low -"
+check "plan mech ignores level" "$("$SCRIPT" plan -k mech -l dificil | head -1)" "agy gemini-4-hydrogen-low -"
 check "plan has a relay row" "$("$SCRIPT" plan -k front -l normal | wc -l | tr -d ' ')" "2"
 check "forced engine filters the table" "$("$SCRIPT" plan -k back -l dificil -E codex)" "codex gpt-6-astra high"
 check "model override keeps the engine" "$("$SCRIPT" plan -k back -l normal -E agy -m x-model)" "agy x-model -"
@@ -67,7 +67,7 @@ check "codex goes on cooldown" "$("$SCRIPT" status | head -1 | cut -d: -f2 | cut
 dir=$("$SCRIPT" start -n tres -C "$TMP/work" -k front -l facil <<< "detached task")
 for _ in $(seq 1 50); do [ -f "$dir/exit" ] && break; sleep 0.1; done
 check "detached run writes exit" "$(cat "$dir/exit" 2>/dev/null)" "0"
-check "detached run used agy flash" "$(grep '^model=' "$dir/meta" | tail -1)" "model=gemini-3.8-flash-medium"
+check "detached run used agy flash" "$(grep '^model=' "$dir/meta" | tail -1)" "model=gemini-4-hydrogen-medium"
 check "prompt holds the task" "$(tail -1 "$dir/prompt.md")" "detached task"
 
 STUB_AGY_DENIED=1 "$SCRIPT" run -n cuatro -C "$TMP/work" -k read -l facil --ro "look" > /dev/null
@@ -81,6 +81,6 @@ STUB_CODEX_APPROVAL=1 "$SCRIPT" run -n cinco -C "$TMP/work" -k back -l normal "d
 run=$(ls -1d "$RELEVO_RUNS"/*-cinco)
 check "approval rejection stays on codex" "$(grep '^engine=' "$run/meta" | tail -1)" "engine=codex"
 check "approval rejection sets no cooldown" "$(ls "$RELEVO_RUNS"/.cooldown-codex 2>/dev/null | wc -l | tr -d ' ')" "0"
-check "no model in the table is the retired flash-high" "$(grep -c 'flash-high' "$HERE/../bin/models.conf")" "0"
+check "no model in the table is a retired gemini-3.8" "$(grep -c "gemini-3.8" "$HERE/../bin/models.conf")" "0"
 
 [ "$fails" -eq 0 ] && echo "all relevo.sh tests passed" || { echo "$fails failed"; exit 1; }
