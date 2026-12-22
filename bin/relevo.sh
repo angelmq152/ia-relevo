@@ -27,6 +27,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONF="${RELEVO_MODELS:-}"
 [ -z "$CONF" ] && { [ -f "$HOME/.config/ia-relevo/models.conf" ] && CONF="$HOME/.config/ia-relevo/models.conf" || CONF="$HERE/models.conf"; }
 QUOTA_RE='usage limit|rate.?limit|quota|resource.?exhausted|insufficient_quota|exceeded your|HTTP 429|status 429|credits|not logged in|unauthori[sz]ed|login required'
+# Limites de verdad: si aparecen, es cuota aunque el texto mencione aprobaciones.
+HARD_QUOTA_RE='usage limit|rate.?limit|quota|resource.?exhausted|insufficient_quota|exceeded your|HTTP 429|status 429'
+# Un comando que pide aprobacion humana y se rechaza (codex exec no puede pedirla) no es falta de cuota.
+APPROVAL_RE='approval|rejected by (the )?user|user rejected|requires? (user )?confirmation'
 mkdir -p "$RUNS"
 
 die() { echo "relevo: $*" >&2; exit 2; }
@@ -101,6 +105,8 @@ quota_hit() {
   [ "$rc" -eq 0 ] && [ -s "$run/last.md" ] && return 1
   local errs
   errs=$(tail -n 30 "$run/stderr.log" 2>/dev/null; grep -E '"type":"(error|turn\.failed)"|"status":"(ERROR|FAILED)' "$run/events.jsonl" 2>/dev/null | tail -n 5)
+  grep -qiE "$HARD_QUOTA_RE" <<< "$errs" && return 0
+  grep -qiE "$APPROVAL_RE" <<< "$errs" && return 1
   grep -qiE "$QUOTA_RE" <<< "$errs"
 }
 
@@ -118,7 +124,8 @@ attempt() {
   if [ "$engine" = codex ]; then
     local -a args=(exec)
     [ "$how" = resume ] && args+=(resume)
-    args+=(--json -o "$run/last.md" --skip-git-repo-check)
+    # Headless: nadie puede aprobar nada, asi que nunca se pide aprobacion (el sandbox ya limita).
+    args+=(--json -o "$run/last.md" --skip-git-repo-check -c 'approval_policy="never"')
     if [ "$how" = resume ]; then
       args+=(-c "sandbox_mode=\"$sandbox\"")
     else

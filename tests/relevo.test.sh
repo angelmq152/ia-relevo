@@ -18,6 +18,7 @@ check() {
 cat > "$TMP/bin/codex" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" > "$RELEVO_RUNS/.codex-args"
+if [ "${STUB_CODEX_APPROVAL:-0}" = 1 ]; then echo "ERROR: command requires approval; approval rejected, unauthorized in exec mode" >&2; exit 1; fi
 if [ "${STUB_CODEX_QUOTA:-0}" = 1 ]; then echo "ERROR: You have hit your usage limit." >&2; exit 1; fi
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 cat > /dev/null
@@ -53,6 +54,7 @@ run=$(ls -1d "$RELEVO_RUNS"/*-uno)
 check "codex run succeeds" "$(cat "$run/exit")" "0"
 check "codex got the table model" "$(grep -o -- '-m gpt-reserve' "$RELEVO_RUNS/.codex-args")" "-m gpt-reserve"
 check "codex got the table effort" "$(grep -o 'model_reasoning_effort="high"' "$RELEVO_RUNS/.codex-args")" 'model_reasoning_effort="high"'
+check "codex never asks for approval" "$(grep -o 'approval_policy="never"' "$RELEVO_RUNS/.codex-args")" 'approval_policy="never"'
 check "meta records the model used" "$(grep '^model=' "$run/meta" | tail -1)" "model=gpt-reserve"
 check "report is printed" "$(grep -c 'Status: OK' <<< "$out")" "1"
 
@@ -72,5 +74,13 @@ STUB_AGY_DENIED=1 "$SCRIPT" run -n cuatro -C "$TMP/work" -k read -l facil --ro "
 run=$(ls -1d "$RELEVO_RUNS"/*-cuatro)
 check "empty agy answer is a failure" "$(cat "$run/exit")" "1"
 check "denied actions reach the report" "$(grep -c 'RunCommand' "$run/last.md")" "1"
+
+# An approval rejection is not a quota problem: no cooldown, no relay to agy.
+rm -f "$RELEVO_RUNS"/.cooldown-*
+STUB_CODEX_APPROVAL=1 "$SCRIPT" run -n cinco -C "$TMP/work" -k back -l normal "do it" > /dev/null
+run=$(ls -1d "$RELEVO_RUNS"/*-cinco)
+check "approval rejection stays on codex" "$(grep '^engine=' "$run/meta" | tail -1)" "engine=codex"
+check "approval rejection sets no cooldown" "$(ls "$RELEVO_RUNS"/.cooldown-codex 2>/dev/null | wc -l | tr -d ' ')" "0"
+check "no model in the table is the retired flash-high" "$(grep -c 'flash-high' "$HERE/../bin/models.conf")" "0"
 
 [ "$fails" -eq 0 ] && echo "all relevo.sh tests passed" || { echo "$fails failed"; exit 1; }
