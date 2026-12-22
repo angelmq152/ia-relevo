@@ -71,12 +71,12 @@ Esta es la tabla que trae el mod. En cada combinación de tipo y nivel, primero 
 
 | Tipo | Nivel | Primero | Si no hay cuota |
 |---|---|---|---|
-| `mech` | cualquiera | agy `gemini-3.8-flash-low` | Codex `gpt-5.6-luna` (low) |
-| `read` | cualquiera | agy `gemini-3.8-flash-high` | Codex `gpt-reserve` (medium) |
-| `back` | `facil` | Codex `gpt-5.6-luna` (medium) | agy `gemini-3.8-flash-medium` |
+| `mech` | cualquiera | agy `gemini-4-hydrogen-low` | Codex `gpt-5.6-luna` (low) |
+| `read` | cualquiera | agy `gemini-4-hydrogen-medium` | Codex `gpt-reserve` (medium) |
+| `back` | `facil` | Codex `gpt-5.6-luna` (medium) | agy `gemini-4-hydrogen-medium` |
 | `back` | `normal` | Codex `gpt-reserve` (high) | agy `claude-sonnet-5-5-medium` |
 | `back` | `dificil` | agy `claude-opus-5-5-high` | Codex `gpt-6-astra` (high) |
-| `front` | `facil` | agy `gemini-3.8-flash-medium` | Codex `gpt-5.6-luna` (medium) |
+| `front` | `facil` | agy `gemini-4-hydrogen-medium` | Codex `gpt-5.6-luna` (medium) |
 | `front` | `normal` | agy `claude-sonnet-5-5-medium` | Codex `gpt-reserve` (medium) |
 | `front` | `dificil` | agy `claude-opus-5-5-high` | Codex `gpt-6-astra` (high) |
 

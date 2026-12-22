@@ -18,6 +18,7 @@ check() {
 cat > "$TMP/bin/codex" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" > "$RELEVO_RUNS/.codex-args"
+if [ "${STUB_CODEX_APPROVAL:-0}" = 1 ]; then echo "ERROR: command requires approval; approval rejected, unauthorized in exec mode" >&2; exit 1; fi
 if [ "${STUB_CODEX_QUOTA:-0}" = 1 ]; then echo "ERROR: You have hit your usage limit." >&2; exit 1; fi
 out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
 cat > /dev/null
@@ -39,7 +40,7 @@ export RELEVO_CODEX_BIN="$TMP/bin/codex" RELEVO_AGY_BIN="$TMP/bin/agy"
 
 check "plan back/dificil prefers Opus on agy" "$("$SCRIPT" plan -k back -l dificil | head -1)" "agy claude-opus-5-5-high -"
 check "plan back/normal prefers Codex" "$("$SCRIPT" plan -k back -l normal | head -1)" "codex gpt-reserve high"
-check "plan mech ignores level" "$("$SCRIPT" plan -k mech -l dificil | head -1)" "agy gemini-3.8-flash-low -"
+check "plan mech ignores level" "$("$SCRIPT" plan -k mech -l dificil | head -1)" "agy gemini-4-hydrogen-low -"
 check "plan has a relay row" "$("$SCRIPT" plan -k front -l normal | wc -l | tr -d ' ')" "2"
 check "forced engine filters the table" "$("$SCRIPT" plan -k back -l dificil -E codex)" "codex gpt-6-astra high"
 check "model override keeps the engine" "$("$SCRIPT" plan -k back -l normal -E agy -m x-model)" "agy x-model -"
@@ -53,6 +54,7 @@ run=$(ls -1d "$RELEVO_RUNS"/*-uno)
 check "codex run succeeds" "$(cat "$run/exit")" "0"
 check "codex got the table model" "$(grep -o -- '-m gpt-reserve' "$RELEVO_RUNS/.codex-args")" "-m gpt-reserve"
 check "codex got the table effort" "$(grep -o 'model_reasoning_effort="high"' "$RELEVO_RUNS/.codex-args")" 'model_reasoning_effort="high"'
+check "codex never asks for approval" "$(grep -o 'approval_policy="never"' "$RELEVO_RUNS/.codex-args")" 'approval_policy="never"'
 check "meta records the model used" "$(grep '^model=' "$run/meta" | tail -1)" "model=gpt-reserve"
 check "report is printed" "$(grep -c 'Status: OK' <<< "$out")" "1"
 
@@ -65,12 +67,20 @@ check "codex goes on cooldown" "$("$SCRIPT" status | head -1 | cut -d: -f2 | cut
 dir=$("$SCRIPT" start -n tres -C "$TMP/work" -k front -l facil <<< "detached task")
 for _ in $(seq 1 50); do [ -f "$dir/exit" ] && break; sleep 0.1; done
 check "detached run writes exit" "$(cat "$dir/exit" 2>/dev/null)" "0"
-check "detached run used agy flash" "$(grep '^model=' "$dir/meta" | tail -1)" "model=gemini-3.8-flash-medium"
+check "detached run used agy flash" "$(grep '^model=' "$dir/meta" | tail -1)" "model=gemini-4-hydrogen-medium"
 check "prompt holds the task" "$(tail -1 "$dir/prompt.md")" "detached task"
 
 STUB_AGY_DENIED=1 "$SCRIPT" run -n cuatro -C "$TMP/work" -k read -l facil --ro "look" > /dev/null
 run=$(ls -1d "$RELEVO_RUNS"/*-cuatro)
 check "empty agy answer is a failure" "$(cat "$run/exit")" "1"
 check "denied actions reach the report" "$(grep -c 'RunCommand' "$run/last.md")" "1"
+
+# An approval rejection is not a quota problem: no cooldown, no relay to agy.
+rm -f "$RELEVO_RUNS"/.cooldown-*
+STUB_CODEX_APPROVAL=1 "$SCRIPT" run -n cinco -C "$TMP/work" -k back -l normal "do it" > /dev/null
+run=$(ls -1d "$RELEVO_RUNS"/*-cinco)
+check "approval rejection stays on codex" "$(grep '^engine=' "$run/meta" | tail -1)" "engine=codex"
+check "approval rejection sets no cooldown" "$(ls "$RELEVO_RUNS"/.cooldown-codex 2>/dev/null | wc -l | tr -d ' ')" "0"
+check "no model in the table is a retired gemini-3.8" "$(grep -c "gemini-3.8" "$HERE/../bin/models.conf")" "0"
 
 [ "$fails" -eq 0 ] && echo "all relevo.sh tests passed" || { echo "$fails failed"; exit 1; }
