@@ -109,6 +109,8 @@ check "claude cannot push or sudo" "$(grep -c 'Bash(git push \*)' "$RELEVO_RUNS/
 check "claude never sees the API key" "$(grep '^key=' "$RELEVO_RUNS/.claude-args")" "key=none"
 check "claude report is the result text" "$(head -1 "$run/last.md")" "Status: OK"
 check "claude session id is kept" "$(grep '^session=' "$run/meta" | tail -1)" "session=s-9"
+STUB_CLAUDE=ok "$SCRIPT" run -n seisb -C "$TMP/work" -k read -l facil --ro -E claude "look" > /dev/null
+check "claude read-only does not use plan mode" "$(grep -c 'permission-mode plan' "$RELEVO_RUNS/.claude-args")" "0"
 STUB_CLAUDE=quota "$SCRIPT" run -n siete -C "$TMP/work" -k back -l normal -E claude "do it" > /dev/null
 check "session limit puts claude on cooldown" "$("$SCRIPT" status | grep '^claude' | cut -d: -f2 | cut -c2-9)" "cooldown"
 rm -f "$RELEVO_RUNS"/.cooldown-*

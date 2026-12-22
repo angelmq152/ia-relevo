@@ -152,8 +152,9 @@ attempt() {
     local sb='{"sandbox":{"enabled":true,"failIfUnavailable":true}}'
     [ "$net" = 1 ] && sb='{"sandbox":{"enabled":true,"failIfUnavailable":true,"network":{"allowedDomains":["*"]}}}'
     case "$sandbox" in
-      read-only) args+=(--permission-mode plan) ;;
-      workspace-write) args+=(--permission-mode acceptEdits --allowedTools Bash --settings "$sb") ;;
+      # Sin --permission-mode plan: en headless nadie aprueba el plan y la tarea acabaria "hecha" con solo un plan.
+      # En solo lectura el worker descarta el clon (no hay commit), asi que basta con el sandbox.
+      read-only|workspace-write) args+=(--permission-mode acceptEdits --allowedTools Bash --settings "$sb") ;;
       *) args+=(--permission-mode bypassPermissions) ;;
     esac
     for d in "${extra[@]}"; do args+=(--add-dir "$d"); done
